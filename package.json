@@ -53,10 +53,10 @@
   "resolutions": {
     "cross-spawn": "^7.1.2",
     "on-headers": "^1.1.0",
-    "tmp": "0.2.6",
+    "tmp": "0.2.7",
     "flatted": "^3.4.2",
     "shell-quote": "1.12.0",
-    "fast-uri": "3.1.2",
+    "fast-uri": "3.1.9",
     "@babel/plugin-transform-modules-systemjs": "7.29.4"
   }
 }
