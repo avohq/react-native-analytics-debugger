@@ -60,6 +60,7 @@ const App = () => {
       return () => {
         subscription.remove();
         sound.remove();
+        sound.release();
       };
     } else {
       undefined;
