@@ -21,7 +21,7 @@
   "main": "src/AvoDebugger.js",
   "types": "src/AvoDebugger.d.ts",
   "engines": {
-    "node": ">=14"
+    "node": ">=18"
   },
   "scripts": {
     "commit": "git-cz",
