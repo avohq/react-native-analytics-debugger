@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View, Button } from "react-native";
-import { Audio } from "expo-av";
+import { createAudioPlayer } from "expo-audio";
 import AvoDebugger from "react-native-analytics-debugger";
 import * as Inspector from "react-native-avo-inspector";
 
@@ -47,20 +47,20 @@ const App = () => {
 
     AvoDebugger.showDebugger({ mode: "bar" });
 
-    Audio.Sound.createAsync(Object.values(songs)[currentTrackIndex]).then(
-      ({ sound }) => setSound(sound)
-    );
+    setSound(createAudioPlayer(Object.values(songs)[currentTrackIndex]));
     return;
   }, []);
 
   React.useEffect(() => {
     if (sound) {
-      let onPlaybackStatusUpdate = (status) => {
-        setTime(status.positionMillis);
-        setDuration(status.durationMillis);
+      let subscription = sound.addListener("playbackStatusUpdate", (status) => {
+        setTime(status.currentTime);
+        setDuration(status.duration);
+      });
+      return () => {
+        subscription.remove();
+        sound.remove();
       };
-      sound.setOnPlaybackStatusUpdate(onPlaybackStatusUpdate);
-      return () => sound.unloadAsync();
     } else {
       undefined;
     }
@@ -69,11 +69,11 @@ const App = () => {
   let handlePlayPausePress = async () => {
     let songName = Object.keys(songs)[currentTrackIndex];
     if (isPlaying) {
-      sound?.pauseAsync();
+      sound?.pause();
       Avo.pause({ currentSongName: songName });
       setIsPlaying(false);
     } else {
-      sound.playAsync();
+      sound.play();
       Avo.play({ currentSongName: songName });
       setIsPlaying(true);
     }
@@ -88,11 +88,12 @@ const App = () => {
       });
       setCurrentTrackIndex(currentTrackIndex - 1);
 
-      const { sound } = await Audio.Sound.createAsync(songs[previousSong]);
+      const sound = createAudioPlayer(songs[previousSong]);
+      sound.loop = isLooping;
       setSound(sound);
 
       if (isPlaying) {
-        sound.playAsync();
+        sound.play();
       }
     }
   };
@@ -106,17 +107,18 @@ const App = () => {
       });
       setCurrentTrackIndex(currentTrackIndex + 1);
 
-      const { sound } = await Audio.Sound.createAsync(songs[nextSong]);
+      const sound = createAudioPlayer(songs[nextSong]);
+      sound.loop = isLooping;
       setSound(sound);
 
       if (isPlaying) {
-        sound.playAsync();
+        sound.play();
       }
     }
   };
 
   const handleLoopPress = () => {
-    sound.setIsLoopingAsync(!isLooping);
+    sound.loop = !isLooping;
     setIsLooping((isLooping) => !isLooping);
   };
 
@@ -140,8 +142,8 @@ const App = () => {
       <Text style={styles.label}>{Object.keys(songs)[currentTrackIndex]}</Text>
 
       <Text style={styles.label}>
-        {time !== undefined && time / 1000} /{" "}
-        {duration !== undefined && duration / 1000}
+        {time !== undefined && time.toFixed(1)} /{" "}
+        {duration !== undefined && duration.toFixed(1)}
       </Text>
 
       <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
