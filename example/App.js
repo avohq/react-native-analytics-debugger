@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View, Button } from "react-native";
-import { Audio } from "expo-av";
+import { createAudioPlayer } from "expo-audio";
 import AvoDebugger from "react-native-analytics-debugger";
 import * as Inspector from "react-native-avo-inspector";
 
@@ -27,6 +27,10 @@ const App = () => {
   const [duration, setDuration] = React.useState(0);
 
   const [sound, setSound] = React.useState();
+  const isPlayingRef = React.useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const isLoopingRef = React.useRef(isLooping);
+  isLoopingRef.current = isLooping;
 
   React.useEffect(() => {
     inspector.enableLogging(true);
@@ -46,34 +50,37 @@ const App = () => {
     Avo.appOpened();
 
     AvoDebugger.showDebugger({ mode: "bar" });
-
-    Audio.Sound.createAsync(Object.values(songs)[currentTrackIndex]).then(
-      ({ sound }) => setSound(sound)
-    );
     return;
   }, []);
 
+  // This effect owns each player: it creates one per track and releases it in
+  // its own cleanup, so a Fast Refresh rerun gets a fresh player too.
   React.useEffect(() => {
-    if (sound) {
-      let onPlaybackStatusUpdate = (status) => {
-        setTime(status.positionMillis);
-        setDuration(status.durationMillis);
-      };
-      sound.setOnPlaybackStatusUpdate(onPlaybackStatusUpdate);
-      return () => sound.unloadAsync();
-    } else {
-      undefined;
+    const player = createAudioPlayer(Object.values(songs)[currentTrackIndex]);
+    player.loop = isLoopingRef.current;
+    const subscription = player.addListener("playbackStatusUpdate", (status) => {
+      setTime(status.currentTime);
+      setDuration(status.duration);
+    });
+    setSound(player);
+    if (isPlayingRef.current) {
+      player.play();
     }
-  }, [sound]);
+    return () => {
+      subscription.remove();
+      player.remove();
+      player.release();
+    };
+  }, [currentTrackIndex]);
 
   let handlePlayPausePress = async () => {
     let songName = Object.keys(songs)[currentTrackIndex];
     if (isPlaying) {
-      sound?.pauseAsync();
+      sound?.pause();
       Avo.pause({ currentSongName: songName });
       setIsPlaying(false);
     } else {
-      sound.playAsync();
+      sound.play();
       Avo.play({ currentSongName: songName });
       setIsPlaying(true);
     }
@@ -87,13 +94,6 @@ const App = () => {
         upcomingTrackName: previousSong
       });
       setCurrentTrackIndex(currentTrackIndex - 1);
-
-      const { sound } = await Audio.Sound.createAsync(songs[previousSong]);
-      setSound(sound);
-
-      if (isPlaying) {
-        sound.playAsync();
-      }
     }
   };
 
@@ -105,18 +105,11 @@ const App = () => {
         upcomingTrackName: nextSong
       });
       setCurrentTrackIndex(currentTrackIndex + 1);
-
-      const { sound } = await Audio.Sound.createAsync(songs[nextSong]);
-      setSound(sound);
-
-      if (isPlaying) {
-        sound.playAsync();
-      }
     }
   };
 
   const handleLoopPress = () => {
-    sound.setIsLoopingAsync(!isLooping);
+    sound.loop = !isLooping;
     setIsLooping((isLooping) => !isLooping);
   };
 
@@ -140,8 +133,8 @@ const App = () => {
       <Text style={styles.label}>{Object.keys(songs)[currentTrackIndex]}</Text>
 
       <Text style={styles.label}>
-        {time !== undefined && time / 1000} /{" "}
-        {duration !== undefined && duration / 1000}
+        {time !== undefined && time.toFixed(1)} /{" "}
+        {duration !== undefined && duration.toFixed(1)}
       </Text>
 
       <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
