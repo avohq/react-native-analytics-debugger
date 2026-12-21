@@ -27,6 +27,10 @@ const App = () => {
   const [duration, setDuration] = React.useState(0);
 
   const [sound, setSound] = React.useState();
+  const isPlayingRef = React.useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const isLoopingRef = React.useRef(isLooping);
+  isLoopingRef.current = isLooping;
 
   React.useEffect(() => {
     inspector.enableLogging(true);
@@ -46,26 +50,28 @@ const App = () => {
     Avo.appOpened();
 
     AvoDebugger.showDebugger({ mode: "bar" });
-
-    setSound(createAudioPlayer(Object.values(songs)[currentTrackIndex]));
     return;
   }, []);
 
+  // This effect owns each player: it creates one per track and releases it in
+  // its own cleanup, so a Fast Refresh rerun gets a fresh player too.
   React.useEffect(() => {
-    if (sound) {
-      let subscription = sound.addListener("playbackStatusUpdate", (status) => {
-        setTime(status.currentTime);
-        setDuration(status.duration);
-      });
-      return () => {
-        subscription.remove();
-        sound.remove();
-        sound.release();
-      };
-    } else {
-      undefined;
+    const player = createAudioPlayer(Object.values(songs)[currentTrackIndex]);
+    player.loop = isLoopingRef.current;
+    const subscription = player.addListener("playbackStatusUpdate", (status) => {
+      setTime(status.currentTime);
+      setDuration(status.duration);
+    });
+    setSound(player);
+    if (isPlayingRef.current) {
+      player.play();
     }
-  }, [sound]);
+    return () => {
+      subscription.remove();
+      player.remove();
+      player.release();
+    };
+  }, [currentTrackIndex]);
 
   let handlePlayPausePress = async () => {
     let songName = Object.keys(songs)[currentTrackIndex];
@@ -88,14 +94,6 @@ const App = () => {
         upcomingTrackName: previousSong
       });
       setCurrentTrackIndex(currentTrackIndex - 1);
-
-      const sound = createAudioPlayer(songs[previousSong]);
-      sound.loop = isLooping;
-      setSound(sound);
-
-      if (isPlaying) {
-        sound.play();
-      }
     }
   };
 
@@ -107,14 +105,6 @@ const App = () => {
         upcomingTrackName: nextSong
       });
       setCurrentTrackIndex(currentTrackIndex + 1);
-
-      const sound = createAudioPlayer(songs[nextSong]);
-      sound.loop = isLooping;
-      setSound(sound);
-
-      if (isPlaying) {
-        sound.play();
-      }
     }
   };
 
